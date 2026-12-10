@@ -197,6 +197,15 @@ class Ticket extends Model
         return in_array($this->status, [self::STATUS_AT_CG, self::STATUS_HANDED_TO_TH, self::STATUS_OPEN], true);
     }
 
+    /**
+     * Das Portal darf ein Ticket jederzeit auf "erledigt" setzen, solange es nicht schon erledigt
+     * oder geliefert ist. Dolibarr bleibt dabei unberührt (Rechnung aktiviert der Admin).
+     */
+    public function portalMayMarkDone(): bool
+    {
+        return ! $this->isDone();
+    }
+
     public function isDone(): bool
     {
         return in_array($this->status, [self::STATUS_DONE, self::STATUS_DELIVERED], true);

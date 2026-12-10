@@ -82,6 +82,14 @@ class CibenaCustomerPortalController extends GeiserCustomerPortalController
         return false;
     }
 
+    /**
+     * "Erledigt" setzen ist dem Geiser-Portal vorbehalten.
+     */
+    protected function canMarkDone(CustomerPortalAccount $account, Ticket $ticket): bool
+    {
+        return false;
+    }
+
     public function monthlyInvoices(Request $request): \Illuminate\View\View
     {
         $account = $this->account($request);

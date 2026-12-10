@@ -74,6 +74,18 @@
         </form>
     @endif
 
+    @if ($canMarkDone)
+        <form method="post" action="{{ route('geiser-portal.tickets.done', $ticket) }}" class="panel panel-body stack" style="margin-bottom: 1rem;" onsubmit="return confirm('Ticket wirklich auf erledigt setzen?');">
+            @csrf
+            @method('PUT')
+            <h3>Ticket abschließen</h3>
+            <p class="muted">Setzt das Ticket auf „erledigt“. Danach lässt sich der Status hier nicht mehr ändern.</p>
+            <div class="button-row">
+                <button class="btn" type="submit">Als erledigt markieren</button>
+            </div>
+        </form>
+    @endif
+
     <div class="grid grid-2">
         <!-- Maschine / Profil -->
         <div class="panel panel-body stack">
