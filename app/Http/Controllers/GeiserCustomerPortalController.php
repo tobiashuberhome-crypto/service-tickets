@@ -656,6 +656,7 @@ class GeiserCustomerPortalController extends Controller
             'ticket' => $ticket,
             'isEditable' => $this->canEditTicket($account, $ticket),
             'canSetCgStatus' => $this->canSetCgStatus($account, $ticket),
+            'canMarkDone' => $this->canMarkDone($account, $ticket),
             'cgStatusOptions' => Ticket::portalCgStatusOptions(),
             'customerStatusLabel' => $this->customerVisibleStatus($ticket),
             'estimateLines' => $estimateLines,
@@ -685,6 +686,27 @@ class GeiserCustomerPortalController extends Controller
 
         return redirect()->route($this->portalRouteName('tickets.show'), $ticket)
             ->with('status', 'Der Ausgabestatus der Maschine wurde aktualisiert.');
+    }
+
+    /**
+     * Setzt das Ticket auf "erledigt". Nur der Status und das Erledigt-Datum ändern sich; Dolibarr wird
+     * bewusst nicht angefasst (die Rechnung aktiviert weiterhin der Admin), daher bleibt der Sync offen.
+     */
+    public function markDone(Request $request, Ticket $ticket): RedirectResponse
+    {
+        $account = $this->account($request);
+
+        abort_unless($this->canMarkDone($account, $ticket), 403);
+
+        $ticket->forceFill([
+            'status' => Ticket::STATUS_DONE,
+            'completed_at' => $ticket->completed_at ?? now(),
+            'sync_status' => Ticket::SYNC_PENDING,
+            'sync_message' => null,
+        ])->save();
+
+        return redirect()->route($this->portalRouteName('tickets.show'), $ticket)
+            ->with('status', 'Das Ticket wurde auf "erledigt" gesetzt.');
     }
 
     public function updateCgStatus(Request $request, Ticket $ticket): RedirectResponse
@@ -1173,6 +1195,14 @@ class GeiserCustomerPortalController extends Controller
     protected function canSetCgStatus(CustomerPortalAccount $account, Ticket $ticket): bool
     {
         return $this->canViewTicket($account, $ticket) && $ticket->portalMayChangeCgStatus();
+    }
+
+    /**
+     * Nur das Geiser-Portal darf Tickets auf "erledigt" setzen; Cibena überschreibt das mit false.
+     */
+    protected function canMarkDone(CustomerPortalAccount $account, Ticket $ticket): bool
+    {
+        return $this->canViewTicket($account, $ticket) && $ticket->portalMayMarkDone();
     }
 
     private function customerVisibleStatus(Ticket $ticket): string
