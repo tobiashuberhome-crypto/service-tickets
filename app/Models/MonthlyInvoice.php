@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class MonthlyInvoice extends Model
 {
@@ -32,6 +33,11 @@ class MonthlyInvoice extends Model
     {
         return $this->belongsToMany(Ticket::class, 'monthly_invoice_ticket')
             ->withTimestamps();
+    }
+
+    public function deliveryCosts(): HasMany
+    {
+        return $this->hasMany(DeliveryCost::class)->orderBy('delivered_on')->orderBy('id');
     }
 
     public function getMonthLabelAttribute(): string

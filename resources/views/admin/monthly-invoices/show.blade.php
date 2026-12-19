@@ -77,4 +77,14 @@
         </div>
     @endif
 </div>
+@if ($invoice->deliveryCosts->isNotEmpty())
+    <div class="panel panel-body">
+        <h2 style="margin-top: 0;">Lieferkosten ({{ $invoice->deliveryCosts->count() }})</h2>
+        <ul>
+            @foreach ($invoice->deliveryCosts as $cost)
+                <li>{{ $cost->delivered_on->format('d.m.Y') }} - {{ $cost->description }}: {{ number_format($cost->amount_gross, 2, ',', '.') }} EUR</li>
+            @endforeach
+        </ul>
+    </div>
+@endif
 @endsection

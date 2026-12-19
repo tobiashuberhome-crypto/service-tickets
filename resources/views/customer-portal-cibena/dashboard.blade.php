@@ -39,6 +39,10 @@
         @else
             <form id="dashboard-selection-form" method="post" action="{{ route('cibena-portal.monthly-invoice') }}" class="button-row" style="margin-bottom: 1rem; align-items: center;">
                 @csrf
+                <label class="muted">
+                    Rechnungsmonat
+                    <input type="month" name="invoice_month" value="{{ now()->format('Y-m') }}">
+                </label>
                 <button class="btn" type="submit">Monatsrechnung erstellen</button>
                 <span class="muted">Ticket(s) links markieren, dann die Monatsrechnung erstellen.</span>
             </form>
@@ -98,6 +102,10 @@
                 <div class="button-row">
                     <form id="month-selection-form" method="post" action="{{ route('cibena-portal.monthly-invoice') }}">
                         @csrf
+                        <label class="muted">
+                            Rechnungsmonat
+                            <input type="month" name="invoice_month" value="{{ now()->format('Y-m') }}">
+                        </label>
                         <button class="btn" type="submit">Monatsrechnung erstellen</button>
                     </form>
                 </div>

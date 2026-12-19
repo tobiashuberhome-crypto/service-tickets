@@ -7,6 +7,7 @@ use App\Models\CustomerMachine;
 use App\Models\CustomerMachineProfile;
 use App\Models\CustomerPortalAccount;
 use App\Models\CustomerPortalMagicLink;
+use App\Models\DeliveryCost;
 use App\Models\MonthlyInvoice;
 use App\Models\Ticket;
 use App\Services\Dolibarr\DolibarrClient;
@@ -302,7 +303,11 @@ class GeiserCustomerPortalController extends Controller
         $hoursLines = collect($invoiceSummary['invoiceLines'])->where('is_nm_service', true)->values();
         $monthlyTotalHours = round((float) $hoursLines->sum('quantity'), 2);
 
-        $monthDate = $tickets->first()->acceptance_date ?? $tickets->first()->created_at ?? now();
+        // Ohne Auswahl gilt wie bisher das Abnahmedatum des ersten Tickets.
+        $selectedMonth = $request->validate(['invoice_month' => ['nullable', 'date_format:Y-m']])['invoice_month'] ?? null;
+        $monthDate = $selectedMonth
+            ? \Illuminate\Support\Carbon::createFromFormat('!Y-m', $selectedMonth)
+            : ($tickets->first()->acceptance_date ?? $tickets->first()->created_at ?? now());
         $monthLabel = $monthDate->copy()->locale('de')->translatedFormat('F Y');
 
         // Calculate sequence number for multiple invoices in the same month
@@ -329,6 +334,14 @@ class GeiserCustomerPortalController extends Controller
 
         // Associate tickets with the invoice
         $monthlyInvoice->tickets()->attach($tickets->pluck('id')->toArray());
+
+        if ($this->supportsDeliveryCosts()) {
+            DeliveryCost::claimFor($monthlyInvoice);
+            $invoiceSummary = $invoiceCalculator->withDeliveryCosts(
+                $invoiceSummary,
+                $monthlyInvoice->deliveryCosts()->with('ticket')->get()
+            );
+        }
 
         $letterhead = [
             'sender' => config('geiser_invoice.sender', []),
@@ -1153,6 +1166,14 @@ class GeiserCustomerPortalController extends Controller
     protected function applyPortalVisibility(Builder $query): Builder
     {
         return $query;
+    }
+
+    /**
+     * Lieferkosten erfasst und berechnet nur das Cibena-Portal (und der Admin).
+     */
+    protected function supportsDeliveryCosts(): bool
+    {
+        return false;
     }
 
     /**

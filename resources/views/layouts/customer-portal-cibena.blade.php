@@ -18,6 +18,7 @@
             @if (session('cibena_customer_portal_account_id'))
                 <a href="{{ route('cibena-portal.dashboard') }}" @class(['active' => request()->routeIs('cibena-portal.dashboard')])>Meine Tickets</a>
                 <a href="{{ route('cibena-portal.history') }}" @class(['active' => request()->routeIs('cibena-portal.history')])>Historie</a>
+                <a href="{{ route('cibena-portal.delivery-costs.index') }}" @class(['active' => request()->routeIs('cibena-portal.delivery-costs.*')])>Lieferkosten</a>
                 <form method="post" action="{{ route('cibena-portal.logout') }}" style="display:inline">
                     @csrf
                     <button class="nav-button" type="submit">Abmelden</button>
