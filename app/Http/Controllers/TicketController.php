@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\CustomerMachine;
 use App\Models\CustomerPortalAccount;
+use App\Models\DeliveryCost;
 use App\Models\DeliveryNote;
 use App\Models\MachineDocument;
 use App\Models\MonthlyInvoice;
@@ -722,6 +723,12 @@ class TicketController extends Controller
             'generated_at' => now(),
         ]);
         $monthlyInvoice->tickets()->attach($tickets->pluck('id')->all());
+
+        DeliveryCost::claimFor($monthlyInvoice);
+        $invoiceSummary = $invoiceCalculator->withDeliveryCosts(
+            $invoiceSummary,
+            $monthlyInvoice->deliveryCosts()->with('ticket')->get()
+        );
 
         $fileName = 'monatsrechnung-'.$monthDate->copy()->format('Y-m').'.pdf';
         $hoursFileName = 'stundennachweis-'.$monthDate->copy()->format('Y-m').'.pdf';

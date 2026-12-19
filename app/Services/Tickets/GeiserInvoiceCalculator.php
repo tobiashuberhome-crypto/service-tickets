@@ -145,6 +145,47 @@ class GeiserInvoiceCalculator
         ];
     }
 
+    /**
+     * Schlägt Lieferkosten als eigene Zeilen auf eine summarizeMany()-Zusammenfassung auf.
+     * Ohne Rabatt; der Betrag ist brutto, die MwSt. ist darin enthalten.
+     *
+     * @param  array<string, mixed>  $summary
+     * @param  Collection<int, \App\Models\DeliveryCost>  $deliveryCosts
+     * @return array<string, mixed>
+     */
+    public function withDeliveryCosts(array $summary, Collection $deliveryCosts): array
+    {
+        $deliveryRows = $deliveryCosts
+            ->map(function (\App\Models\DeliveryCost $cost): array {
+                $gross = round($cost->amount_gross, 2);
+                $net = round($gross / (1 + $cost->vat_rate / 100), 2);
+
+                return [
+                    'ticket_ref' => $cost->ticket ? ($cost->ticket->dolibarr_order_ref ?: $cost->ticket->ticket_number) : '-',
+                    'date' => $cost->delivered_on->format('d.m.Y'),
+                    'description' => $cost->description,
+                    'vat_rate' => $cost->vat_rate,
+                    'net' => $net,
+                    'vat_amount' => round($gross - $net, 2),
+                    'total' => $gross,
+                ];
+            })
+            ->values();
+
+        $summary['deliveryRows'] = $deliveryRows;
+
+        if ($deliveryRows->isEmpty()) {
+            return $summary;
+        }
+
+        $summary['totalNet'] = round($summary['totalNet'] + (float) $deliveryRows->sum('net'), 2);
+        $summary['totalVat'] = round($summary['totalVat'] + (float) $deliveryRows->sum('vat_amount'), 2);
+        $summary['totalGross'] = round($summary['totalGross'] + (float) $deliveryRows->sum('total'), 2);
+        $summary['vatLabel'] = $this->buildVatLabel(collect($summary['invoiceLines'])->concat($deliveryRows));
+
+        return $summary;
+    }
+
     private function machineLabel(Ticket $ticket): string
     {
         $manufacturer = trim((string) ($ticket->customerMachine?->manufacturer_snapshot ?: $ticket->customerMachineProfile?->manufacturer_snapshot));

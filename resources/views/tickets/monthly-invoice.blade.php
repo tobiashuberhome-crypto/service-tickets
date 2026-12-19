@@ -108,17 +108,18 @@
                         <td colspan="5">Keine Tickets vorhanden.</td>
                     </tr>
                 @endforelse
+                @include('partials.delivery-cost-rows')
             </tbody>
             <tfoot>
                 <tr>
                     <td colspan="3" class="amount"><strong>{{ $vatLabel }}, im Bruttobetrag enthalten</strong></td>
-                    <td class="amount">{{ number_format((float) collect($ticketTotals)->sum('vat_amount'), 2, ',', '.') }} EUR</td>
+                    <td class="amount">{{ number_format((float) collect($ticketTotals)->sum('vat_amount') + collect($deliveryRows ?? [])->sum('vat_amount'), 2, ',', '.') }} EUR</td>
                     <td></td>
                 </tr>
                 <tr>
                     <td colspan="3" class="amount"><strong>Gesamtsumme (brutto)</strong></td>
                     <td></td>
-                    <td class="amount"><strong>{{ number_format((float) collect($ticketTotals)->sum('total'), 2, ',', '.') }} EUR</strong></td>
+                    <td class="amount"><strong>{{ number_format((float) collect($ticketTotals)->sum('total') + collect($deliveryRows ?? [])->sum('total'), 2, ',', '.') }} EUR</strong></td>
                 </tr>
             </tfoot>
         </table>

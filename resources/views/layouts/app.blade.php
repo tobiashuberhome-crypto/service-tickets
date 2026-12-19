@@ -19,6 +19,7 @@
             <a href="{{ route('tickets.index') }}" @class(['active' => request()->routeIs('tickets.*')])>Tickets</a>
             <a href="{{ route('customer-portal-requests.index') }}" @class(['active' => request()->routeIs('customer-portal-requests.*')])>Kundenanfragen</a>
             <a href="{{ route('monthly-invoices.index') }}" @class(['active' => request()->routeIs('monthly-invoices.*')])>Monatsrechnungen</a>
+            <a href="{{ route('delivery-costs.index') }}" @class(['active' => request()->routeIs('delivery-costs.*')])>Lieferkosten</a>
             <a href="{{ route('spare-parts.index') }}" @class(['active' => request()->routeIs('spare-parts.*')])>Ersatzteile</a>
             <a href="{{ route('spare-part-categories.index') }}" @class(['active' => request()->routeIs('spare-part-categories.*')])>Kategorien</a>
             <a href="{{ route('warehouse.index') }}" @class(['active' => request()->routeIs('warehouse.*')])>Lagerverwaltung</a>

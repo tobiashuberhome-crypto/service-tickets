@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\CustomerMachineProfile;
 use App\Models\CustomerPortalAccount;
+use App\Models\DeliveryCost;
 use App\Models\Ticket;
 use App\Services\Tickets\GeiserInvoiceCalculator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class CibenaCustomerPortalController extends GeiserCustomerPortalController
@@ -90,6 +92,86 @@ class CibenaCustomerPortalController extends GeiserCustomerPortalController
         return false;
     }
 
+    protected function supportsDeliveryCosts(): bool
+    {
+        return true;
+    }
+
+    public function deliveryCosts(Request $request): \Illuminate\View\View
+    {
+        $account = $this->account($request);
+        $visibleTickets = fn () => $this->applyPortalVisibility(
+            Ticket::query()->whereIn('dolibarr_customer_id', $this->customerIdsForPortal($account))
+        );
+
+        return view('customer-portal-cibena.delivery-costs', [
+            'account' => $account,
+            'costs' => DeliveryCost::query()
+                ->withoutThss()
+                ->where('dolibarr_customer_id', $account->dolibarr_thirdparty_id)
+                ->with([
+                    // Ticketnummern fremder Kunden bleiben im Portal unsichtbar.
+                    'ticket' => fn ($relation) => $relation->whereIn('dolibarr_customer_id', $this->customerIdsForPortal($account)),
+                    'monthlyInvoice',
+                ])
+                ->orderByDesc('delivered_on')
+                ->orderByDesc('id')
+                ->paginate(50),
+            'tickets' => $visibleTickets()->latest()->limit(200)->get(),
+        ]);
+    }
+
+    public function storeDeliveryCost(Request $request): RedirectResponse
+    {
+        $account = $this->account($request);
+        $data = $request->validate(DeliveryCostController::rules() + ['ticket_id' => ['nullable', 'integer']]);
+
+        if (! empty($data['ticket_id'])) {
+            abort_unless($this->canViewTicket($account, Ticket::query()->findOrFail($data['ticket_id'])), 403);
+        }
+
+        DeliveryCostController::createCost(
+            ['dolibarr_customer_id' => $account->dolibarr_thirdparty_id] + $data,
+            static::PORTAL_SCOPE
+        );
+
+        return back()->with('status', 'Lieferkosten erfasst. Für die Rechnung noch aktivieren.');
+    }
+
+    public function updateDeliveryCostActivation(Request $request, DeliveryCost $deliveryCost): RedirectResponse
+    {
+        $this->authorizeDeliveryCost($request, $deliveryCost);
+
+        return DeliveryCostController::applyActivation($request, $deliveryCost);
+    }
+
+    public function destroyDeliveryCost(Request $request, DeliveryCost $deliveryCost): RedirectResponse
+    {
+        $this->authorizeDeliveryCost($request, $deliveryCost);
+
+        // Vom Admin erfasste Einträge darf Cibena (de)aktivieren, aber nicht löschen.
+        abort_if($deliveryCost->created_by_portal !== static::PORTAL_SCOPE, 403);
+
+        if ($deliveryCost->isBilled()) {
+            return back()->with('warning', 'Der Eintrag ist bereits abgerechnet und kann nicht gelöscht werden.');
+        }
+
+        $deliveryCost->delete();
+
+        return back()->with('status', 'Eintrag gelöscht.');
+    }
+
+    private function authorizeDeliveryCost(Request $request, DeliveryCost $deliveryCost): void
+    {
+        $account = $this->account($request);
+
+        abort_unless(
+            $deliveryCost->dolibarr_customer_id === (int) $account->dolibarr_thirdparty_id
+            && DeliveryCost::query()->withoutThss()->whereKey($deliveryCost->getKey())->exists(),
+            403
+        );
+    }
+
     public function monthlyInvoices(Request $request): \Illuminate\View\View
     {
         $account = $this->account($request);
@@ -139,7 +221,10 @@ class CibenaCustomerPortalController extends GeiserCustomerPortalController
         $invoiceRecipient = ['name' => $tickets->first()?->customer_name_snapshot];
     }
 
-    $invoiceSummary = $invoiceCalculator->summarizeMany($tickets);
+    $invoiceSummary = $invoiceCalculator->withDeliveryCosts(
+        $invoiceCalculator->summarizeMany($tickets),
+        $monthlyInvoice->deliveryCosts()->withoutThss()->with('ticket')->get()
+    );
 
     $payload = array_merge($invoiceSummary, [
         'tickets' => $tickets,

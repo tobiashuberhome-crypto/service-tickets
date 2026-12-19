@@ -10,6 +10,7 @@ use App\Http\Controllers\GeiserCustomerPortalController;
 use App\Http\Controllers\CibenaCustomerPortalController;
 use App\Http\Controllers\SchoolPortalController;
 use App\Http\Controllers\CustomerPortalRequestController;
+use App\Http\Controllers\DeliveryCostController;
 use App\Http\Controllers\AdminAuthController;
 use App\Http\Controllers\DolibarrLookupController;
 use App\Http\Controllers\MachineDocumentController;
@@ -114,6 +115,10 @@ Route::prefix('/kundenportal/cibena')->group(function (): void {
         Route::post('/ocr-scan', [CibenaCustomerPortalController::class, 'scanTicketImage'])->name('cibena-portal.ocr.scan');
 		Route::get('/monatsrechnungen', [CibenaCustomerPortalController::class, 'monthlyInvoices'])->name('cibena-portal.monthly-invoices');
 		Route::get('/monatsrechnungen/{monthlyInvoice}/pdf', [CibenaCustomerPortalController::class, 'downloadMonthlyInvoice'])->name('cibena-portal.monthly-invoices.pdf');
+        Route::get('/lieferkosten', [CibenaCustomerPortalController::class, 'deliveryCosts'])->name('cibena-portal.delivery-costs.index');
+        Route::post('/lieferkosten', [CibenaCustomerPortalController::class, 'storeDeliveryCost'])->name('cibena-portal.delivery-costs.store');
+        Route::put('/lieferkosten/{deliveryCost}/aktivierung', [CibenaCustomerPortalController::class, 'updateDeliveryCostActivation'])->name('cibena-portal.delivery-costs.activation');
+        Route::delete('/lieferkosten/{deliveryCost}', [CibenaCustomerPortalController::class, 'destroyDeliveryCost'])->name('cibena-portal.delivery-costs.destroy');
     });
 });
 
@@ -202,4 +207,9 @@ Route::middleware('admin.auth')->group(function (): void {
 
     Route::get('/monatsrechnungen', [MonthlyInvoiceAdminController::class, 'index'])->name('monthly-invoices.index');
     Route::get('/monatsrechnungen/{monthlyInvoice}', [MonthlyInvoiceAdminController::class, 'show'])->name('monthly-invoices.show');
+    Route::get('/lieferkosten', [DeliveryCostController::class, 'index'])->name('delivery-costs.index');
+    Route::post('/lieferkosten', [DeliveryCostController::class, 'store'])->name('delivery-costs.store');
+    Route::put('/lieferkosten/{deliveryCost}/aktivierung', [DeliveryCostController::class, 'activation'])->name('delivery-costs.activation');
+    Route::post('/lieferkosten/{deliveryCost}/freigeben', [DeliveryCostController::class, 'release'])->name('delivery-costs.release');
+    Route::delete('/lieferkosten/{deliveryCost}', [DeliveryCostController::class, 'destroy'])->name('delivery-costs.destroy');
 });
