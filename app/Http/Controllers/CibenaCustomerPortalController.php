@@ -5,7 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\CustomerMachineProfile;
 use App\Models\CustomerPortalAccount;
 use App\Models\DeliveryCost;
+use App\Models\ServiceDefault;
+use App\Models\SparePart;
 use App\Models\Ticket;
+use App\Models\TicketPart;
+use App\Models\TicketServiceLine;
+use App\Services\Dolibarr\DolibarrClient;
 use App\Services\Tickets\GeiserInvoiceCalculator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -66,17 +71,6 @@ class CibenaCustomerPortalController extends GeiserCustomerPortalController
     }
 
     /**
-     * Cibena bleibt auf die Statusschranke (nur "open" ist editierbar) beschraenkt - sowohl fuer
-     * eigene Tickets als auch fuer die geteilten Il-Coccolino/Geiser-Tickets. Geiser selbst
-     * erlaubt unbeschraenkte Bearbeitung unabhaengig vom Status (siehe canEditTicket() dort).
-     */
-    protected function canEditTicket(CustomerPortalAccount $account, Ticket $ticket): bool
-    {
-        return $this->canViewTicket($account, $ticket)
-            && $ticket->status === Ticket::STATUS_OPEN;
-    }
-
-    /**
      * Cibena sieht die Status "bei CG" / "an TH übergeben", setzt sie aber nicht.
      */
     protected function canSetCgStatus(CustomerPortalAccount $account, Ticket $ticket): bool
@@ -84,12 +78,125 @@ class CibenaCustomerPortalController extends GeiserCustomerPortalController
         return false;
     }
 
-    /**
-     * "Erledigt" setzen ist dem Geiser-Portal vorbehalten.
-     */
-    protected function canMarkDone(CustomerPortalAccount $account, Ticket $ticket): bool
+    public function showTicket(Request $request, Ticket $ticket): \Illuminate\View\View
     {
-        return false;
+        $view = parent::showTicket($request, $ticket);
+
+        return $view->with([
+            'canEditPositions' => $this->canEditPositions($this->account($request), $ticket),
+            'serviceDefaults' => ServiceDefault::query()->where('active', true)->orderBy('label')->get(),
+            'spareParts' => SparePart::query()->active()->orderBy('part_ref')->get(['part_ref', 'label']),
+        ]);
+    }
+
+    /**
+     * Positionen bleiben änderbar, solange das Ticket offen ist und weder auf einer Monatsrechnung
+     * steht noch eine Dolibarr-Rechnung hat - sonst würde sich ein fertiger Beleg nachträglich ändern.
+     */
+    protected function canEditPositions(CustomerPortalAccount $account, Ticket $ticket): bool
+    {
+        return $this->canViewTicket($account, $ticket)
+            && ! $ticket->isDone()
+            && ! $ticket->dolibarr_invoice_id
+            && ! $ticket->monthlyInvoices()->exists();
+    }
+
+    public function storeTicketPart(Request $request, Ticket $ticket): RedirectResponse
+    {
+        return $this->guardPositions($request, $ticket)
+            ?? app(TicketPartController::class)->scanStore($request, $ticket);
+    }
+
+    public function storeTicketManualLines(Request $request, Ticket $ticket): RedirectResponse
+    {
+        return $this->guardPositions($request, $ticket)
+            ?? app(TicketPartController::class)->storeManualLines($request, $ticket);
+    }
+
+    public function destroyTicketPart(Request $request, Ticket $ticket, TicketPart $ticketPart): RedirectResponse
+    {
+        return $this->guardPositions($request, $ticket)
+            ?? app(TicketPartController::class)->destroy($ticket, $ticketPart);
+    }
+
+    public function storeTicketServiceLine(Request $request, Ticket $ticket, DolibarrClient $dolibarr): RedirectResponse
+    {
+        if ($blocked = $this->guardPositions($request, $ticket)) {
+            return $blocked;
+        }
+
+        $data = $request->validate([
+            'service_default_id' => ['required', 'integer'],
+            'quantity' => ['required', 'numeric', 'min:0.01', 'max:100', 'regex:/^\d+(\.\d{1,2})?$/'],
+        ]);
+        $default = ServiceDefault::query()->where('active', true)->findOrFail($data['service_default_id']);
+
+        if ($ticket->serviceLines()->where('product_ref', $default->product_ref)->exists()) {
+            return back()->with('warning', 'Diese Leistung steht schon auf dem Ticket. Bitte dort die Menge ändern.');
+        }
+
+        try {
+            $product = $dolibarr->findProductByRef($default->product_ref);
+        } catch (\Throwable $exception) {
+            \Illuminate\Support\Facades\Log::warning('Cibena-Portal: Preis der Leistung konnte nicht geladen werden.', [
+                'product_ref' => $default->product_ref,
+                'error' => $exception->getMessage(),
+            ]);
+            $product = null;
+        }
+
+        // Ohne Preis stünde die Leistung mit 0 € auf der Rechnung.
+        if (! isset($product['price'])) {
+            return back()->with('warning', 'Der Preis dieser Leistung konnte nicht geladen werden. Bitte später erneut versuchen.');
+        }
+
+        $ticket->serviceLines()->create([
+            'service_default_id' => $default->id,
+            'product_ref' => $default->product_ref,
+            'label_snapshot' => $product['label'] ?? $default->label ?? $default->product_ref,
+            'quantity' => $data['quantity'],
+            'sales_price_snapshot' => $product['price'],
+            'vat_rate_snapshot' => $product['vat_rate'] ?? 19,
+            'added_via_portal' => true,
+        ]);
+        $ticket->forceFill(['sync_status' => Ticket::SYNC_PENDING])->save();
+
+        return back()->with('status', 'Leistung hinzugefügt.');
+    }
+
+    public function updateTicketServiceLine(Request $request, Ticket $ticket, TicketServiceLine $ticketServiceLine): RedirectResponse
+    {
+        return $this->guardPositions($request, $ticket)
+            ?? app(TicketServiceLineController::class)->update($request, $ticket, $ticketServiceLine);
+    }
+
+    public function destroyTicketServiceLine(Request $request, Ticket $ticket, TicketServiceLine $ticketServiceLine): RedirectResponse
+    {
+        if ($blocked = $this->guardPositions($request, $ticket)) {
+            return $blocked;
+        }
+
+        abort_unless((int) $ticketServiceLine->ticket_id === (int) $ticket->id, 404);
+
+        if ($ticketServiceLine->dolibarr_order_line_id) {
+            return back()->with('warning', 'Diese Leistung wurde bereits übertragen und kann nicht entfernt werden.');
+        }
+
+        $ticketServiceLine->delete();
+        $ticket->forceFill(['sync_status' => Ticket::SYNC_PENDING])->save();
+
+        return back()->with('status', 'Leistung entfernt.');
+    }
+
+    /** Fremde Tickets: 403. Gesperrte Positionen: Hinweis. Sonst null. */
+    private function guardPositions(Request $request, Ticket $ticket): ?RedirectResponse
+    {
+        $account = $this->account($request);
+        abort_unless($this->canViewTicket($account, $ticket), 403);
+
+        return $this->canEditPositions($account, $ticket)
+            ? null
+            : back()->with('warning', 'Die Positionen dieses Tickets können nicht mehr geändert werden.');
     }
 
     protected function supportsDeliveryCosts(): bool

@@ -50,6 +50,7 @@ class DolibarrOrderSyncService
         if (! $ticket->service_enabled && ! $ticket->cleaning) {
             $ticket->serviceLines()
                 ->whereNull('dolibarr_order_line_id')
+                ->where('added_via_portal', false)
                 ->delete();
 
             return;
