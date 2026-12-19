@@ -109,6 +109,13 @@ Route::prefix('/kundenportal/cibena')->group(function (): void {
         Route::post('/tickets/{ticket}/work-report/send-mail', [CibenaCustomerPortalController::class, 'mailWorkReport'])->name('cibena-portal.tickets.work-report.mail');
         Route::get('/tickets/{ticket}', [CibenaCustomerPortalController::class, 'showTicket'])->name('cibena-portal.tickets.show');
         Route::put('/tickets/{ticket}', [CibenaCustomerPortalController::class, 'updateTicket'])->name('cibena-portal.tickets.update');
+        Route::put('/tickets/{ticket}/done', [CibenaCustomerPortalController::class, 'markDone'])->name('cibena-portal.tickets.done');
+        Route::post('/tickets/{ticket}/parts', [CibenaCustomerPortalController::class, 'storeTicketPart'])->name('cibena-portal.tickets.parts.store');
+        Route::delete('/tickets/{ticket}/parts/{ticketPart}', [CibenaCustomerPortalController::class, 'destroyTicketPart'])->name('cibena-portal.tickets.parts.destroy');
+        Route::post('/tickets/{ticket}/manual-lines', [CibenaCustomerPortalController::class, 'storeTicketManualLines'])->name('cibena-portal.tickets.manual-lines.store');
+        Route::post('/tickets/{ticket}/service-lines', [CibenaCustomerPortalController::class, 'storeTicketServiceLine'])->name('cibena-portal.tickets.service-lines.store');
+        Route::put('/tickets/{ticket}/service-lines/{ticketServiceLine}', [CibenaCustomerPortalController::class, 'updateTicketServiceLine'])->name('cibena-portal.tickets.service-lines.update');
+        Route::delete('/tickets/{ticket}/service-lines/{ticketServiceLine}', [CibenaCustomerPortalController::class, 'destroyTicketServiceLine'])->name('cibena-portal.tickets.service-lines.destroy');
         Route::put('/tickets/{ticket}/machine-returned', [CibenaCustomerPortalController::class, 'updateMachineReturned'])->name('cibena-portal.tickets.machine-returned');
         Route::post('/tickets/{ticket}/messages', [TicketMessageController::class, 'storeCibena'])->name('cibena-portal.tickets.messages.store');
         Route::get('/tickets/{ticket}/messages/{message}/attachments/{attachment}', [TicketMessageController::class, 'downloadCibenaAttachment'])->name('cibena-portal.tickets.messages.attachments.download');

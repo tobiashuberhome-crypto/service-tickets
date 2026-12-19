@@ -877,6 +877,11 @@ class GeiserCustomerPortalController extends Controller
             'customer_photo' => ['nullable', 'mimetypes:image/jpeg,image/png,image/webp,application/pdf', 'max:8192'],
         ]);
 
+        // Profil und Maschine gehören dem Kunden des Tickets, nicht dem angemeldeten Konto:
+        // Cibena bearbeitet auch Il-Coccolino-Tickets.
+        $customerId = (int) $ticket->dolibarr_customer_id;
+        $customerName = $ticket->customer_name_snapshot ?: $account->company_name;
+
         $currentProfile = $ticket->customerMachineProfile;
         $currentMachine = $ticket->customerMachine;
 
@@ -918,7 +923,7 @@ class GeiserCustomerPortalController extends Controller
 
         $profile = CustomerMachineProfile::query()->updateOrCreate(
             [
-                'dolibarr_customer_id' => $account->dolibarr_thirdparty_id,
+                'dolibarr_customer_id' => $customerId,
                 'serial_number' => $serialNumber,
             ],
             [
@@ -944,17 +949,25 @@ class GeiserCustomerPortalController extends Controller
         );
 
         $machine = CustomerMachine::query()
-            ->where('dolibarr_customer_id', $account->dolibarr_thirdparty_id)
+            ->where('dolibarr_customer_id', $customerId)
             ->where('dolibarr_machine_product_id', 0)
             ->where('serial_number', $serialNumber)
             ->firstOrNew([
-                'dolibarr_customer_id' => $account->dolibarr_thirdparty_id,
+                'dolibarr_customer_id' => $customerId,
                 'dolibarr_machine_product_id' => 0,
                 'serial_number' => $serialNumber,
             ]);
 
+        // Unveränderte Seriennummer: bei der vorhandenen Maschine bleiben, sonst ginge deren
+        // Dolibarr-Produktbezug verloren.
+        if ($currentMachine
+            && (int) $currentMachine->dolibarr_customer_id === $customerId
+            && $currentMachine->serial_number === $serialNumber) {
+            $machine = $currentMachine;
+        }
+
         $machine->forceFill([
-            'customer_name_snapshot' => $account->company_name,
+            'customer_name_snapshot' => $customerName,
             'manufacturer_snapshot' => $manufacturerSnapshot !== '' ? $manufacturerSnapshot : null,
             'machine_ref_snapshot' => $machineRefSnapshot,
         ])->save();

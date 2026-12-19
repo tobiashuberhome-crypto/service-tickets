@@ -19,6 +19,7 @@ class TicketServiceLine extends Model
         'sales_price_snapshot',
         'vat_rate_snapshot',
         'dolibarr_order_line_id',
+        'added_via_portal',
     ];
 
     protected $casts = [
